@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>縦書き原稿用紙エディタ</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&display=swap');
+
+        :root {
+            --paper-color: #fffef6; /* 生成り色 */
+            --line-color: #b27a3e; /* 原稿用紙の茶色 */
+            --bg-color: #f0f2f5;
+            --text-color: #1a1a1a;
+            --cell-size: 36px; /* マスの大きさ */
+        }
+
+        body {
+            font-family: 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* --- ヘッダー --- */
+        header {
+            background-color: #333;
+            color: #fff;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 10;
+        }
+
+        h1 {
+            font-size: 1.2rem;
+            margin: 0;
+            font-weight: normal;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .control-group label {
+            font-size: 0.8rem;
+            color: #ccc;
+        }
+
+        select, button {
+            padding: 6px 12px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            font-family: inherit;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+
+        button.primary {
+            background-color: #2e7d32;
+            color: white;
+            border: none;
+        }
+        
+        button.secondary {
+            background-color: #fff;
+            color: #333;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        /* --- メインエリア (分割画面) --- */
+        main {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* 左側：入力エリア */
+        .input-area {
+            width: 300px;
+            background: #fff;
+            border-right: 1px solid #ccc;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            z-index: 5;
+        }
+
+        textarea {
+            flex: 1;
+            width: 100%;
+            padding: 15px;
+            font-size: 1rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            resize: none;
+            font-family: 'Noto Serif JP', serif;
+            line-height: 1.8;
+            /* 縦書き入力設定 */
+            writing-mode: vertical-rl; 
+            outline: none;
+        }
+
+        textarea:focus {
+            border-color: var(--line-color);
+        }
+
+        .input-info {
+            margin-top: 10px;
+            font-size: 0.85rem;
+            color: #666;
+            text-align: center;
+        }
+
+        /* 右側：プレビューエリア */
+        .preview-area {
+            flex: 1;
+            overflow: auto;
+            padding: 40px;
+            background-color: #e0e0e0;
+        }
+
+        #paper-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 40px; /* ページ間の隙間 */
+        }
+
+        /* --- 原稿用紙（1枚）のスタイル --- */
+        .paper-sheet {
+            background-color: var(--paper-color);
+            padding: 30px; /* 余白を調整 */
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+            height: auto; 
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: row-reverse; /* 右から左へ列を配置 */
+            gap: 10px; /* 行間 */
+            
+            /* 原稿用紙らしい外枠 */
+            border: 2px solid var(--line-color);
+            outline: 1px solid var(--line-color);
+            outline-offset: 4px;
+            margin: 10px; /* outline用の余白 */
+            
+            position: relative;
+        }
+
+        /* 列 (縦の1行) */
+        .column {
+            display: flex;
+            flex-direction: column;
+            width: var(--cell-size);
+            border-left: 1px solid var(--line-color);
+            border-right: 1px solid var(--line-color);
+            border-top: 1px solid var(--line-color);
+        }
+
+        /* 1文字のマス */
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            border-bottom: 1px solid var(--line-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            position: relative;
+        }
+
+        /* 文字の位置調整 */
+        .char {
+            position: relative;
+            top: -1px; /* 微調整 */
+            z-index: 2;
+        }
+
+        /* --- 印刷用設定 (PDF出力用) --- */
+        @media print {
+            body {
+                height: auto;
+                background: none;
+                display: block;
+            }
+            header, .input-area {
+                display: none !important;
+            }
+            main, .preview-area {
+                display: block;
+                padding: 0;
+                margin: 0;
+                overflow: visible;
+                background: none;
+            }
+            #paper-container {
+                display: block;
+                gap: 0;
+            }
+            .paper-sheet {
+                box-shadow: none;
+                margin: 0 auto;
+                /* 印刷時もコンテンツサイズに合わせる */
+                width: fit-content;
+                /* 改ページ設定 */
+                break-after: page;
+                page-break-after: always;
+            }
+            .paper-sheet:last-child {
+                break-after: auto;
+                page-break-after: auto;
+            }
+            
+            /* ブラウザのヘッダーフッターを消すハック（Chrome等） */
+            @page {
+                size: A4;
+                margin: 15mm;
+            }
+        }
+
+        /* 画面が小さい時のレスポンシブ */
+        @media (max-width: 768px) {
+            main {
+                flex-direction: column;
+            }
+            .input-area {
+                width: 100%;
+                height: 200px;
+                border-right: none;
+                border-bottom: 1px solid #ccc;
+            }
+            textarea {
+                writing-mode: horizontal-tb; /* スマホでは横書き入力のほうが打ちやすい場合が多い */
+            }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>原稿用紙エディタ</h1>
+    <div class="controls">
+        <div class="control-group">
+            <select id="paperType">
+                <option value="400">400字詰</option>
+                <option value="200">200字詰</option>
+                <option value="100">100字詰</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label for="pageCount">枚数:</label>
+            <select id="pageCount">
+                <option value="auto">自動</option>
+                <option value="1">1枚</option>
+                <option value="2">2枚</option>
+                <option value="3">3枚</option>
+                <option value="4">4枚</option>
+                <option value="5">5枚</option>
+                <option value="10">10枚</option>
+            </select>
+        </div>
+        <button class="secondary" onclick="downloadText()">テキスト保存</button>
+        <button class="primary" onclick="window.print()">PDF保存</button>
+    </div>
+</header>
+
+<main>
+    <div class="input-area">
+        <textarea id="inputText" placeholder="ここに入力してください...&#13;&#10;文字数に応じてページが自動的に追加されます。"></textarea>
+        <div class="input-info">現在の文字数: <span id="charCount">0</span> 文字</div>
+    </div>
+
+    <div class="preview-area">
+        <div id="paper-container">
+            <!-- JavaScriptでここに用紙が生成されます -->
+        </div>
+    </div>
+</main>
+
+<script>
+    const inputText = document.getElementById('inputText');
+    const paperContainer = document.getElementById('paper-container');
+    const paperType = document.getElementById('paperType');
+    const pageCountSelect = document.getElementById('pageCount');
+    const charCountLabel = document.getElementById('charCount');
+
+    // 設定定数
+    const ROWS_PER_COL = 20; // 1列あたりの文字数（固定）
+
+    function renderPaper() {
+        const text = inputText.value;
+        const charsPerPage = parseInt(paperType.value); // 1ページあたりの文字数
+        const colsPerPage = charsPerPage / ROWS_PER_COL; // 1ページあたりの列数
+
+        // 文字数更新
+        charCountLabel.innerText = text.length;
+
+        // 必要枚数の決定
+        let totalPages = 1;
+        const pageSetting = pageCountSelect.value;
+        if (pageSetting === 'auto') {
+            // 文字数から計算（最低1枚）
+            totalPages = Math.max(1, Math.ceil(text.length / charsPerPage));
+        } else {
+            // 固定枚数
+            totalPages = parseInt(pageSetting);
+        }
+
+        paperContainer.innerHTML = ''; // クリア
+
+        // 全体の文字に対するインデックス
+        let charIndex = 0;
+
+        // ページ生成ループ
+        for (let p = 0; p < totalPages; p++) {
+            // 用紙（シート）を作成
+            const sheet = document.createElement('div');
+            sheet.className = 'paper-sheet';
+            
+            // ページごとのグリッド（列×行）を生成
+            const grid = [];
+            for (let c = 0; c < colsPerPage; c++) {
+                const columnDiv = document.createElement('div');
+                columnDiv.className = 'column';
+                const colCells = [];
+                for (let r = 0; r < ROWS_PER_COL; r++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    columnDiv.appendChild(cell);
+                    colCells.push(cell);
+                }
+                sheet.appendChild(columnDiv);
+                grid.push(colCells);
+            }
+            paperContainer.appendChild(sheet);
+
+            // このページの文字流し込み
+            // colsPerPage (列数) × ROWS_PER_COL (行数) 分だけ埋める
+            // ただし改行処理があるので単純なループではない
+            
+            let currentCol = 0;
+            let currentRow = 0;
+
+            // このページに収まる範囲で文字を埋めていく
+            // ※「自動」設定以外で文字があふれた場合は、次のループに入らないので表示されない
+            while (currentCol < colsPerPage) {
+                if (charIndex >= text.length) break; // 文字切れ
+
+                const char = text[charIndex];
+                charIndex++; // 次の文字へ
+
+                if (char === '\n') {
+                    // 改行：次の列へ移動し、行をリセット
+                    currentCol++;
+                    currentRow = 0;
+                } else {
+                    // 通常文字
+                    if (grid[currentCol] && grid[currentCol][currentRow]) {
+                        const span = document.createElement('span');
+                        span.className = 'char';
+                        span.innerText = char;
+                        
+                        // 句読点等の微調整
+                        if (['、', '。', '」', '』'].includes(char)) {
+                             span.style.transform = 'translate(5px, -5px)';
+                        }
+                        grid[currentCol][currentRow].appendChild(span);
+                    }
+
+                    currentRow++;
+                    if (currentRow >= ROWS_PER_COL) {
+                        // 列がいっぱいになったら次の列へ
+                        currentCol++;
+                        currentRow = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    function downloadText() {
+        const text = inputText.value;
+        const blob = new Blob([text], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '原稿.txt';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // イベントリスナー
+    inputText.addEventListener('input', renderPaper);
+    paperType.addEventListener('change', renderPaper);
+    pageCountSelect.addEventListener('change', renderPaper);
+
+    // 初期描画
+    renderPaper();
+
+</script>
+
+</body>
+</html>
